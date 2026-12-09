@@ -1,7 +1,6 @@
-#ifndef __MM_02__
-#define __MM_02__
+#pragma once
 
-__global__ void mm(const float* __restrict__ A,const float* __restrict__ B, float* __restrict__ C, int M, int N, int K){
+__global__ void sgemm_02(const float* __restrict__ A,const float* __restrict__ B, float* __restrict__ C, int M, int N, int K){
   extern __shared__ float s_A[][]; // dynamic shared memory of A
   extern __shared__ float s_B[][]; // dynamic shared memory of B
 
@@ -27,4 +26,3 @@ __global__ void mm(const float* __restrict__ A,const float* __restrict__ B, floa
 
 }
 
-#endif

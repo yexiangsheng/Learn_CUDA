@@ -1,0 +1,6 @@
+nvcc -o bin/transpose -O3 transpose.cu -lineinfo -L/usr/local/cuda/cudnn-linux-x86_64-8.9.7.29_cuda12-archive/lib -lcublas -lcudnn -I /usr/local/cuda/cudnn-linux-x86_64-8.9.7.29_cuda12-archive/include && ./bin/transpose
+transpose.cu:9:10: fatal error: cudnn.h: No such file or directory
+    9 | #include <cudnn.h>
+      |          ^~~~~~~~~
+compilation terminated.
+make: *** [Makefile:2: all] Error 1
