@@ -20,7 +20,8 @@
 #   make NVFLAGS="-x cu -O3 -gencode=arch=compute_120,code=sm_120 -I../../include"
 
 TARGET := main
-SRC    := main.cpp 01_naive.cuh 02_gemm_coalescing.cuh 03_smem_cache_blocking.cuh
+SRC    := main.cpp 01_naive.cuh 02_gemm_coalescing.cuh 03_smem_cache_blocking.cuh \
+          04_1D_blocktiling.cuh
 
 # nvcc 不在 PATH, 回退到标准安装位置; sm_120 = RTX 5070 Laptop
 NVCC ?= $(shell command -v nvcc 2>/dev/null || echo /usr/local/cuda/bin/nvcc)

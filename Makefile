@@ -32,7 +32,8 @@ NSYS_TOOL ?= $(shell command -v nsys 2>/dev/null || echo /usr/local/cuda/bin/nsy
 #   src/matrix_multiplication/main.cpp   测 mm 系列 (路径限定: 根目录还有个
 #                                        reduce 用的 main.cpp, 不限定会撞名)
 TARGET := mm
-SRCS   := src/matrix_multiplication/main.cpp naive.cuh mm_03.cuh
+SRCS   := src/matrix_multiplication/main.cpp 01_naive.cuh 02_gemm_coalescing.cuh \
+          03_smem_cache_blocking.cuh 04_1D_blocktiling.cuh
 
 # RTX 5070 Laptop = compute capability 12.0
 ARCH ?= sm_120

@@ -1,13 +1,17 @@
 #pragma once
 
-// shared mem coalescing
-template<const uint32_t BM,const uint32_t BN,const uint32_t BK,const uin32_t TM>
+#include <assert.h> // 设备端 assert (BM*BK == BN*BK == blockDim.x 的约束检查)
+
+// 1D block tiling: 每线程算 TM 个输出元素 (tile 内同列竖条), 搬运与计算用两套索引
+template<const uint32_t BM,const uint32_t BN,const uint32_t BK,const uint32_t TM>
 __global__ void sgemm_04(const float* __restrict__ A,const float* __restrict__ B, float* __restrict__ C, int M, int N, int K, float alpha, float beta){
   // the inner-idx row && col that we're accessing in this thread
   const uint32_t inner_A_row = threadIdx.x / BK;
   const uint32_t inner_A_col = threadIdx.x % BK;
   const uint32_t inner_B_row = threadIdx.x / BN;
   const uint32_t inner_B_col = threadIdx.x % BN;
+  const uint32_t inner_C_row = threadIdx.x / BN;
+  const uint32_t inner_C_col = threadIdx.x % BN;
 
   // the outer-pointer A, B and C
   A += K * BM * blockIdx.y;
@@ -23,14 +27,11 @@ __global__ void sgemm_04(const float* __restrict__ A,const float* __restrict__ B
   assert(BM*BK == blockDim.x);
   assert(BN*BK == blockDim.x);
 
-  // sum 必须声明在外层循环外: 每轮 bkIdx 的 tile 点积要累加进同一个 sum
-  float sum = 0.0f;
-
   // outer-loop: stride=BK
   for(int bkIdx=0; bkIdx<K; bkIdx+=BK)
   {
     As[inner_A_row * BK + inner_A_col] = A[inner_A_row * K + inner_A_col];
-    Bs[inner_B_row * BN + inner_B_col] = B[inner_B_col * N + inner_B_col];
+    Bs[inner_B_row * BN + inner_B_col] = B[inner_B_row * N + inner_B_col];
     __syncthreads();
 
     // goto next block
@@ -39,11 +40,14 @@ __global__ void sgemm_04(const float* __restrict__ A,const float* __restrict__ B
 
     // inner-loop: stride=1
     //             execute the dotproduct in shared mem
-    for(int dotIdx=0; dotIdx<BK; dotIdx++)
+    // cross product:why choose cross rather dotproduct?
+    // cross product can reduce FMA count
+    for(int crossIdx=0; crossIdx<BK; crossIdx++)
     {
-      float sum = 0.0f;
+      float Btmp = Bs[crossIdx * BN + inner_C_col];
       for(uint32_t resIdx=0; resIdx<TM; resIdx++){
-
+        threadResults[resIdx] +=
+          As[(inner_C_row * TM + resIdx) * BK + crossIdx] * Btmp;
       }
     }
     // need to sync again at the end, to avoid faster threads
@@ -51,7 +55,10 @@ __global__ void sgemm_04(const float* __restrict__ A,const float* __restrict__ B
     __syncthreads();
 
   }
-  if(row < M && col < N)
-    C[inner_idx_row * N + inner_idx_col] = alpha * sum + beta * C[inner_idx_row * N + inner_idx_col];
 
+  for(uint32_t resIdx=0; resIdx<TM; resIdx++){
+    C[(inner_C_row * TM + resIdx) * N + inner_C_col] =
+      alpha * threadResults[resIdx] +
+      beta * C[(inner_C_row * TM + resIdx) * N + inner_C_col];
+  }
 }

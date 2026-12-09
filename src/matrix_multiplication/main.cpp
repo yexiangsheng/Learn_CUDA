@@ -48,6 +48,7 @@
 #include "01_naive.cuh"
 #include "02_gemm_coalescing.cuh"
 #include "03_smem_cache_blocking.cuh"
+#include "04_1D_blocktiling.cuh"
 // #include "mm_03.cuh"  // <- 暂时移除, 需要时取消注释并把表项/启动器一起恢复
 // #include "global_memory_coalescing.cuh"  // <- 还没写完 (内层用了未定义的
 //   k、tile 搬运循环体是空的), 写完再挂进表里
@@ -88,6 +89,19 @@ static void launch_smem(const float* A, const float* B, float* C,
   sgemm_03<BLOCK><<<grid, block>>>(A, B, C, M, N, K, 1.0f, 0.0f);
 }
 
+// sgemm_04: 1D block tiling。block 是 1D 的 BM*BN/TM 个线程: 每个线程负责
+// tile 内一列竖条, 算 TM 个输出元素 (点积循环里 Bs 值存寄存器复用 TM 次)。
+// 模板参数受 kernel 里的 assert 约束: BM*BK == BN*BK == blockDim.x,
+// 即 BK == BN/TM (64/64/8/8 自洽)
+static void launch_1d_blocktiling(const float* A, const float* B, float* C,
+    int M, int N, int K)
+{
+  constexpr uint32_t BM = 64, BN = 64, BK = 8, TM = 8;
+  const dim3 block(BM * BN / TM);
+  const dim3 grid((N + BN - 1) / BN, (M + BM - 1) / BM);
+  sgemm_04<BM, BN, BK, TM><<<grid, block>>>(A, B, C, M, N, K, 1.0f, 0.0f);
+}
+
 // mm_03: 共享内存 tile 版。TILE 是 .cuh 里的编译期常量 32, block 必须跟着
 // 是 32x32, 不然搬运阶段的索引对不上; 静态共享内存, 启动时不用传 smem
 // (暂时移除, 与上面的 include 一起取消注释即可恢复)
@@ -114,6 +128,8 @@ static const Version VERSIONS[] = {
       "占位: 当前与 naive 逐字相同, 尚未实现全局读合并 (待优化 B 的 stride-N 列访问)" },
   { "smem", launch_smem, 1e-4,
       "16x16 tile 先搬 shared 再算点积: 计算全吃 shared, 但搬运阶段 B 按 stride-N 读" },
+  { "blocktiling_1d", launch_1d_blocktiling, 1e-4,
+      "64x64 tile + 每线程算 TM=8 个元素 (竖条): Bs 值寄存器复用 8 次, 搬运时 B 也合并读; 注意无边界守卫, 需 M/N 被 64、K 被 8 整除" },
   // { "mm_03", launch_mm03, 1e-4,   // <- 暂时移除
   //     "32x32 tile 先搬进共享内存: 计算阶段全吃 shared; 但搬运时 B 按 stride-N 读, 全局读不合并" },
   // 新版本照这样加:
