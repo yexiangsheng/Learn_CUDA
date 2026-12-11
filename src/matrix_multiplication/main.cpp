@@ -50,6 +50,7 @@
 #include "03_smem_cache_blocking.cuh"
 #include "04_1D_blocktiling.cuh"
 #include "05_2D_blocktiling.cuh"
+#include "06_vertorize.cuh"
 // #include "mm_03.cuh"  // <- 暂时移除, 需要时取消注释并把表项/启动器一起恢复
 // #include "global_memory_coalescing.cuh"  // <- 还没写完 (内层用了未定义的
 //   k、tile 搬运循环体是空的), 写完再挂进表里
@@ -116,6 +117,20 @@ static void launch_2d_blocktiling(const float* A, const float* B, float* C,
   sgemm_05<BM, BN, BK, TM, TN><<<grid, block>>>(A, B, C, M, N, K, 1.0f, 0.0f);
 }
 
+// sgemm_06: 2D block tiling + float4 向量化搬运。A/B tile 搬运、C 写回都是
+// float4 (搬运指令数 /4); A 存 shared 时转置成 As[k][m] 布局, 计算阶段读
+// As/Bs 都 stride-1 无 bank conflict。模板参数同 05 的 assert:
+// numThreadBlocktile == blockDim.x (64/64/8/8/8 自洽); 另需 BK/BN/TN 是 4 的
+// 倍数 (float4 对齐)
+static void launch_vectorize(const float* A, const float* B, float* C,
+    int M, int N, int K)
+{
+  constexpr uint32_t BM = 64, BN = 64, BK = 8, TM = 8, TN = 8;
+  const dim3 block(BM * BN / (TM * TN));
+  const dim3 grid((N + BN - 1) / BN, (M + BM - 1) / BM);
+  sgemm_06<BM, BN, BK, TM, TN><<<grid, block>>>(A, B, C, M, N, K, 1.0f, 0.0f);
+}
+
 // mm_03: 共享内存 tile 版。TILE 是 .cuh 里的编译期常量 32, block 必须跟着
 // 是 32x32, 不然搬运阶段的索引对不上; 静态共享内存, 启动时不用传 smem
 // (暂时移除, 与上面的 include 一起取消注释即可恢复)
@@ -146,6 +161,8 @@ static const Version VERSIONS[] = {
       "64x64 tile + 每线程算 TM=8 个元素 (竖条): Bs 值寄存器复用 8 次, 搬运时 B 也合并读; 注意无边界守卫, 需 M/N 被 64、K 被 8 整除" },
   { "blocktiling_2d", launch_2d_blocktiling, 1e-4,
       "64x64 tile + 每线程算 TMxTN=8x8 个元素: A/B 各用一套搬运索引协作进 shared, 计算阶段 A/B 值都入寄存器; 需 M/N 被 64、K 被 8 整除" },
+  { "vectorize", launch_vectorize, 1e-4,
+      "blocktiling_2d + float4 向量化: A/B 搬运、C 写回全用 float4 (搬运指令 /4), A 存 shared 转置让计算读 stride-1 无 bank conflict; 需 M/N 被 64、K 被 8 整除" },
   // { "mm_03", launch_mm03, 1e-4,   // <- 暂时移除
   //     "32x32 tile 先搬进共享内存: 计算阶段全吃 shared; 但搬运时 B 按 stride-N 读, 全局读不合并" },
   // 新版本照这样加:
