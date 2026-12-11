@@ -21,7 +21,7 @@
 
 TARGET := main
 SRC    := main.cpp 01_naive.cuh 02_gemm_coalescing.cuh 03_smem_cache_blocking.cuh \
-          04_1D_blocktiling.cuh
+          04_1D_blocktiling.cuh 05_2D_blocktiling.cuh
 
 # nvcc 不在 PATH, 回退到标准安装位置; sm_120 = RTX 5070 Laptop
 NVCC ?= $(shell command -v nvcc 2>/dev/null || echo /usr/local/cuda/bin/nvcc)

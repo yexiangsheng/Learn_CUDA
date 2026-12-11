@@ -1,0 +1,19 @@
+././build/main 4092 4092 4092
+M = 4092, N = 4092, K = 4092  (计算量 137.0 GFLOP, REPEAT = 100)
+
+version      max rel err    ms/iter     TFLOPS   result
+--------------------------------------------------------------
+naive          4.178e-06   182.9764       0.75   [OK]
+gemm_coalescing   4.178e-06   115.9331       1.18   [OK]
+smem           4.178e-06    77.4720       1.77   [OK]
+blocktiling_1d   6.176e-02    26.9778       5.08   [FAIL]
+blocktiling_2d   6.176e-02    22.5607       6.07   [FAIL]
+
+各版本相对上一版改了什么:
+  naive        每线程算一个 C 元素: K 次乘加全部直吃全局内存, A/B 的读都跨行 stride, 缓存行大量浪费
+  gemm_coalescing 占位: 当前与 naive 逐字相同, 尚未实现全局读合并 (待优化 B 的 stride-N 列访问)
+  smem         16x16 tile 先搬 shared 再算点积: 计算全吃 shared, 但搬运阶段 B 按 stride-N 读
+  blocktiling_1d 64x64 tile + 每线程算 TM=8 个元素 (竖条): Bs 值寄存器复用 8 次, 搬运时 B 也合并读; 注意无边界守卫, 需 M/N 被 64、K 被 8 整除
+  blocktiling_2d 64x64 tile + 每线程算 TMxTN=8x8 个元素: A/B 各用一套搬运索引协作进 shared, 计算阶段 A/B 值都入寄存器; 需 M/N 被 64、K 被 8 整除
+
+[FAIL] 有 2 个版本没过

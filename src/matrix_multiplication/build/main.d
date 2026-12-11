@@ -56,7 +56,8 @@ build/main : main.cpp \
     01_naive.cuh \
     02_gemm_coalescing.cuh \
     03_smem_cache_blocking.cuh \
-    04_1D_blocktiling.cuh
+    04_1D_blocktiling.cuh \
+    05_2D_blocktiling.cuh
 
 /usr/local/cuda/bin/../targets/x86_64-linux/include/cuda_runtime.h:
 
@@ -173,3 +174,5 @@ build/main : main.cpp \
 03_smem_cache_blocking.cuh:
 
 04_1D_blocktiling.cuh:
+
+05_2D_blocktiling.cuh:
